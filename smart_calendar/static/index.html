@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Smart Calendar</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./static/icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0e1117;
+      --surface: #161a23;
+      --surface2: #1e2431;
+      --border: rgba(255,255,255,0.08);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --today-bg: rgba(59,130,246,0.14);
+      --shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    body.light {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface2: #f1f5f9;
+      --border: rgba(15,23,42,0.1);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --today-bg: rgba(37,99,235,0.1);
+      --shadow: 0 10px 28px rgba(15,23,42,0.1);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh; display: flex; flex-direction: column;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 16px; background: var(--surface);
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .clock-box { display: flex; flex-direction: column; }
+    .clock-time { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.1; }
+    .clock-date { font-size: 12px; color: var(--muted); }
+    .climate-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+    .clim-chip {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .clim-chip b { color: var(--text); margin-left: 4px; }
+
+    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.amber { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.45); color: #fbbf24; }
+    body.light .btn.amber { color: #b45309; }
+    .btn.danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.4); color: #f87171; }
+    .btn.sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Controls & filter pills */
+    .subbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 16px;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; }
+    .period-lbl { font-size: 18px; font-weight: 700; min-width: 170px; text-align: center; }
+    .seg {
+      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 11px; padding: 3px; gap: 2px;
+    }
+    .seg button {
+      background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 600;
+      padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    }
+    .seg button.active { background: var(--accent); color: #fff; }
+
+    .cal-pills {
+      display: flex; gap: 7px; flex-wrap: wrap; padding: 0 16px 10px;
+    }
+    .cal-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .cal-pill.off { opacity: 0.4; }
+    .cal-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+
+    /* Main Calendar Area */
+    main { flex: 1; padding: 0 14px 24px; }
+
+    /* Month View */
+    .month-grid {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; overflow: hidden;
+    }
+    .dow-head {
+      padding: 8px 6px; text-align: center; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted);
+      background: var(--surface2); border-bottom: 1px solid var(--border);
+    }
+    .day-cell {
+      min-height: 108px; padding: 6px; border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border); cursor: pointer;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .day-cell:nth-child(7n) { border-right: none; }
+    .day-cell.other { opacity: 0.42; }
+    .day-cell.today { background: var(--today-bg); }
+    .day-num {
+      font-size: 12px; font-weight: 700; width: 24px; height: 24px;
+      display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+      margin-bottom: 2px;
+    }
+    .day-cell.today .day-num { background: var(--accent); color: #fff; }
+    .ev-pill {
+      font-size: 11px; font-weight: 600; padding: 3px 6px; border-radius: 6px;
+      color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      cursor: pointer; line-height: 1.25;
+    }
+    .ev-more { font-size: 11px; color: var(--muted); padding-left: 4px; font-weight: 600; }
+
+    /* Week View */
+    .week-grid {
+      display: grid; grid-template-columns: repeat(7, minmax(130px, 1fr));
+      gap: 10px; overflow-x: auto; padding-bottom: 6px;
+    }
+    .week-col {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px; min-height: 420px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .week-col.today { border-color: var(--accent); background: var(--today-bg); }
+    .week-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border); cursor: pointer;
+    }
+    .week-head span { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .week-head b { font-size: 18px; }
+    .ev-card {
+      padding: 8px 10px; border-radius: 10px; color: #fff; cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .ev-card .t { font-size: 13px; font-weight: 700; }
+    .ev-card .m { font-size: 11px; opacity: 0.9; }
+
+    /* Day & Agenda Views */
+    .list-wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .agenda-day {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .agenda-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 14px; font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .agenda-row {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      border-radius: 12px; background: var(--surface2); border-left: 5px solid var(--accent);
+      cursor: pointer;
+    }
+    .agenda-time { font-size: 12px; font-weight: 600; color: var(--muted); min-width: 90px; }
+    .agenda-info { flex: 1; min-width: 0; }
+    .agenda-title { font-size: 14px; font-weight: 700; }
+    .agenda-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100;
+    }
+    .modal-bg.show { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+      padding: 18px; box-shadow: var(--shadow);
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;
+    }
+    .modal-head h2 { margin: 0; font-size: 18px; }
+    .close-x { background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; }
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+      font-size: 14px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .scan-row {
+      display: grid; grid-template-columns: 24px 1.6fr 1.1fr 0.8fr 0.8fr;
+      gap: 6px; align-items: center; margin-bottom: 7px;
+    }
+    .scan-row input[type="checkbox"] { width: 18px; height: 18px; }
+    .scan-row input { padding: 6px 8px; font-size: 12px; }
+    .cal-mgmt-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; background: var(--surface2); border-radius: 10px; margin-bottom: 6px;
+    }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: #fff; padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; z-index: 200; display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .toast.show { display: block; }
+
+    @media (max-width: 680px) {
+      .day-cell { min-height: 76px; padding: 4px; }
+      .ev-pill { font-size: 10px; padding: 2px 4px; }
+      .period-lbl { font-size: 15px; min-width: 130px; }
+      .scan-row { grid-template-columns: 22px 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <header class="topbar">
+    <div class="top-left">
+      <div class="clock-box">
+        <span id="clockTime" class="clock-time">--:--</span>
+        <span id="clockDate" class="clock-date">Loading…</span>
+      </div>
+      <div id="climateStrip" class="climate-strip"></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn primary" onclick="openEventModal()">＋ Event</button>
+      <button class="btn amber" onclick="openScanModal()">📷 Scan Schedule</button>
+      <button class="btn" onclick="openSettingsModal()">⚙️ Sync</button>
+      <button class="btn" onclick="toggleTheme()" title="Switch Light / Dark theme">🌗</button>
+    </div>
+  </header>
+
+  <div class="subbar">
+    <div class="nav-group">
+      <button class="btn sm" onclick="stepPeriod(-1)">◀</button>
+      <button class="btn sm" onclick="goToday()">Today</button>
+      <button class="btn sm" onclick="stepPeriod(1)">▶</button>
+      <div id="periodLbl" class="period-lbl"></div>
+    </div>
+    <div class="seg">
+      <button id="v-month" class="active" onclick="setView('month')">Month</button>
+      <button id="v-week" onclick="setView('week')">Week</button>
+      <button id="v-day" onclick="setView('day')">Day</button>
+      <button id="v-agenda" onclick="setView('agenda')">Agenda</button>
+    </div>
+  </div>
+
+  <div id="calPills" class="cal-pills"></div>
+
+  <main id="calBody"></main>
+
+  <!-- EVENT MODAL -->
+  <div id="evModal" class="modal-bg" onclick="if(event.target===this) closeModal('evModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="evModalTitle">New Event</h2>
+        <button class="close-x" onclick="closeModal('evModal')">×</button>
+      </div>
+      <form id="evForm" onsubmit="saveEvent(event)">
+        <input id="evId" type="hidden" />
+        <div class="field">
+          <label>Title</label>
+          <input id="evTitle" type="text" placeholder="e.g., Dentist, Work Shift, Dinner with friends" required />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Calendar / Person</label>
+            <select id="evCal"></select>
+          </div>
+          <div class="field">
+            <label>Repeat</label>
+            <select id="evRec">
+              <option value="none">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="biweekly">Every 2 weeks</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Start Date</label>
+            <input id="evStart" type="date" required />
+          </div>
+          <div class="field">
+            <label>End Date</label>
+            <input id="evEnd" type="date" required />
+          </div>
+        </div>
+        <div class="field" style="display:flex;align-items:center;gap:8px">
+          <input id="evAllDay" type="checkbox" style="width:18px;height:18px" onchange="toggleTimeInputs()" />
+          <label for="evAllDay" style="margin:0;cursor:pointer">All-day event</label>
+        </div>
+        <div id="timeRow" class="row2">
+          <div class="field">
+            <label>Start Time</label>
+            <input id="evStartTime" type="time" value="09:00" />
+          </div>
+          <div class="field">
+            <label>End Time</label>
+            <input id="evEndTime" type="time" value="10:00" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Location</label>
+          <input id="evLoc" type="text" placeholder="Optional" />
+        </div>
+        <div class="field">
+          <label>Notes</label>
+          <textarea id="evNotes" rows="2" placeholder="Optional details…"></textarea>
+        </div>
+        <div id="evReadonlyNote" style="display:none;font-size:12px;color:var(--muted);margin-bottom:10px">
+          This event is synced read-only from an external calendar.
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button id="evDelBtn" type="button" class="btn danger" style="display:none;margin-right:auto" onclick="deleteCurrentEvent()">Delete</button>
+          <button type="button" class="btn" onclick="closeModal('evModal')">Cancel</button>
+          <button id="evSaveBtn" type="submit" class="btn primary">Save Event</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PHOTO SCANNER MODAL -->
+  <div id="scanModal" class="modal-bg" onclick="if(event.target===this) closeModal('scanModal')">
+    <div class="modal" style="max-width:680px">
+      <div class="modal-head">
+        <h2>📷 Photo-to-Calendar Scanner</h2>
+        <button class="close-x" onclick="closeModal('scanModal')">×</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:0">
+        Snap a photo or upload a screenshot of your <b>Work Calendar</b>, shift sheet, or an <code>.ics</code> file.
+        <span id="scanModeLbl"></span>
+      </p>
+      <div class="row2" style="margin-bottom:10px">
+        <div class="field" style="margin-bottom:0">
+          <label>Import Into Calendar</label>
+          <select id="scanTargetCal"></select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>Reference Month</label>
+          <input id="scanRefMonth" type="month" />
+        </div>
+      </div>
+      <div class="row2" style="margin-bottom:12px">
+        <label class="btn primary" style="justify-content:center">
+          📷 Take Photo
+          <input id="scanCam" type="file" accept="image/*" capture="environment" hidden />
+        </label>
+        <label class="btn" style="justify-content:center">
+          🖼️ Upload Photo / .ics
+          <input id="scanFile" type="file" accept="image/*,.ics" hidden />
+        </label>
+      </div>
+      <div id="scanStatus" style="font-size:13px;color:var(--accent);margin-bottom:10px;display:none"></div>
+      <div id="scanResultsWrap" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b style="font-size:13px">Review &amp; Edit Detected Events</b>
+          <button type="button" class="btn sm" onclick="addBlankScanRow()">＋ Add Row</button>
+        </div>
+        <div id="scanRows"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+          <button type="button" class="btn" onclick="closeModal('scanModal')">Cancel</button>
+          <button type="button" class="btn primary" onclick="importScannedEvents()">Import Selected</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SYNC & SETTINGS MODAL -->
+  <div id="settingsModal" class="modal-bg" onclick="if(event.target===this) closeModal('settingsModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>⚙️ Calendars, Sync &amp; AI Settings</h2>
+        <button class="close-x" onclick="closeModal('settingsModal')">×</button>
+      </div>
+
+      <div class="field">
+        <label>Active Calendars</label>
+        <div id="calMgmtList"></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px">
+        <b style="font-size:13px">Add Custom Calendar or iCloud/Google ICS Link</b>
+        <div class="row2" style="margin-top:8px">
+          <input id="newCalName" type="text" placeholder="Name (e.g., Kids, Holidays, iCloud)" />
+          <input id="newCalColor" type="color" value="#8b5cf6" style="height:40px;padding:3px" />
+        </div>
+        <div class="field" style="margin-top:8px">
+          <input id="newCalIcs" type="url" placeholder="Optional: https:// or webcal:// .ics feed URL (leave blank for local)" />
+        </div>
+        <button type="button" class="btn primary sm" onclick="createNewCalendar()">＋ Add Calendar</button>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:14px">
+        <b style="font-size:13px">✨ Gemini Vision AI (Optional — Best for 2D Work Calendar Photos)</b>
+        <p style="font-size:12px;color:var(--muted);margin:4px 0 8px">
+          Works offline with Tesseract OCR by default. Paste a free
+          <a href="https://aistudio.google.com/apikey" target="_blank" style="color:#60a5fa">Gemini API key</a>
+          for accurate reading of full Outlook / monthly calendar grids.
+        </p>
+        <div class="field">
+          <label>Gemini API Key <span id="gemStatus" style="color:#10b981"></span></label>
+          <input id="gemKeyInput" type="password" placeholder="Paste Gemini API key (optional)" />
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn primary sm" onclick="saveGeminiKey(false)">Save Key</button>
+          <button type="button" class="btn danger sm" onclick="saveGeminiKey(true)">Remove Key</button>
+        </div>
+      </div>
+
+      <p style="font-size:11px;color:var(--muted);margin:14px 0 0">
+        Tip: Any <b>Google Calendar</b> or <b>CalDAV (iCloud)</b> integration added in Home Assistant (Settings → Devices &amp; Services) is automatically synced here!
+      </p>
+    </div>
+  </div>
+
+  <script>
+    let CALENDARS = [];
+    let EVENTS = [];
+    let VIEW = window.innerWidth < 680 ? "agenda" : "month";
+    let CURSOR = new Date();
+    let GEMINI_ON = false;
+    let SCANNED = [];
+
+    if (localStorage.getItem("sc_theme") === "light") document.body.classList.add("light");
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("light");
+      localStorage.setItem("sc_theme", document.body.classList.contains("light") ? "light" : "dark");
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clockTime").textContent = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      document.getElementById("clockDate").textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    }
+    setInterval(updateClock, 15000);
+    updateClock();
+
+    function isoDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function fmtTime(t) {
+      if (!t) return "All day";
+      const [h, m] = t.split(":").map(Number);
+      const ampm = h >= 12 ? "PM" : "AM";
+      const hr = h % 12 || 12;
+      return `${hr}:${String(m).padStart(2, "0")} ${ampm}`;
+    }
+
+    function setView(v) {
+      VIEW = v;
+      document.querySelectorAll(".seg button").forEach(b => b.classList.remove("active"));
+      document.getElementById("v-" + v).classList.add("active");
+      loadEvents();
+    }
+
+    function goToday() {
+      CURSOR = new Date();
+      loadEvents();
+    }
+
+    function stepPeriod(dir) {
+      if (VIEW === "month") CURSOR = new Date(CURSOR.getFullYear(), CURSOR.getMonth() + dir, 1);
+      else if (VIEW === "week") CURSOR = new Date(CURSOR.getFullYear(), CURSOR.getMonth(), CURSOR.getDate() + dir * 7);
+      else if (VIEW === "day") CURSOR = new Date(CURSOR.getFullYear(), CURSOR.getMonth(), CURSOR.getDate() + dir);
+      else CURSOR = new Date(CURSOR.getFullYear(), CURSOR.getMonth(), CURSOR.getDate() + dir * 14);
+      loadEvents();
+    }
+
+    function getRange() {
+      const y = CURSOR.getFullYear(), m = CURSOR.getMonth(), d = CURSOR.getDate();
+      if (VIEW === "month") {
+        const first = new Date(y, m, 1);
+        const start = new Date(y, m, 1 - first.getDay());
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 41);
+        document.getElementById("periodLbl").textContent = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+        return [start, end];
+      }
+      if (VIEW === "week") {
+        const start = new Date(y, m, d - CURSOR.getDay());
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+        document.getElementById("periodLbl").textContent = `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+        return [start, end];
+      }
+      if (VIEW === "day") {
+        const start = new Date(y, m, d);
+        document.getElementById("periodLbl").textContent = start.toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" });
+        return [start, start];
+      }
+      const start = new Date(y, m, d);
+      const end = new Date(y, m, d + 30);
+      document.getElementById("periodLbl").textContent = "Next 30 Days";
+      return [start, end];
+    }
+
+    async function bootstrap() {
+      const r = await fetch("./api/bootstrap");
+      const d = await r.json();
+      CALENDARS = d.calendars || [];
+      GEMINI_ON = !!d.gemini_configured;
+
+      document.getElementById("climateStrip").innerHTML = (d.climate || [])
+        .map(c => `<span class="clim-chip">${c.label}<b>${c.temp}</b></span>`).join("");
+
+      renderCalPills();
+      setView(VIEW);
+    }
+
+    function renderCalPills() {
+      document.getElementById("calPills").innerHTML = CALENDARS.map(c => `
+        <button class="cal-pill ${c.visible ? "" : "off"}" onclick="toggleCal('${c.id.replace(/'/g,"\\'")}', ${c.visible ? 0 : 1})">
+          <span class="cal-dot" style="background:${c.color}"></span>
+          <span>${c.name}</span>
+        </button>
+      `).join("");
+    }
+
+    async function toggleCal(id, vis) {
+      await fetch(`./api/calendars/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visible: !!vis }),
+      });
+      const c = CALENDARS.find(x => x.id === id);
+      if (c) c.visible = vis;
+      renderCalPills();
+      loadEvents();
+    }
+
+    async function loadEvents() {
+      const [start, end] = getRange();
+      const r = await fetch(`./api/events?start=${isoDate(start)}&end=${isoDate(end)}`);
+      const d = await r.json();
+      EVENTS = d.events || [];
+      renderView(start, end);
+    }
+
+    function eventsForDay(dayIso) {
+      return EVENTS.filter(e => e.start_date <= dayIso && (e.end_date || e.start_date) >= dayIso);
+    }
+
+    function renderView(start, end) {
+      const body = document.getElementById("calBody");
+      const todayIso = isoDate(new Date());
+
+      if (VIEW === "month") {
+        const dows = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+        let html = `<div class="month-grid">${dows.map(x => `<div class="dow-head">${x}</div>`).join("")}`;
+        for (let i = 0; i < 42; i++) {
+          const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+          const iso = isoDate(dt);
+          const isOther = dt.getMonth() !== CURSOR.getMonth();
+          const dayEvs = eventsForDay(iso);
+          html += `
+            <div class="day-cell ${isOther ? "other" : ""} ${iso === todayIso ? "today" : ""}" onclick="openEventModal('${iso}')">
+              <div class="day-num">${dt.getDate()}</div>
+              ${dayEvs.slice(0, 3).map(e => `
+                <div class="ev-pill" style="background:${e.color}" onclick="event.stopPropagation(); openEditEvent('${String(e.id).replace(/'/g,"\\'")}')">
+                  ${e.all_day ? "" : fmtTime(e.start_time) + " "}${e.title}
+                </div>
+              `).join("")}
+              ${dayEvs.length > 3 ? `<div class="ev-more">+${dayEvs.length - 3} more</div>` : ""}
+            </div>`;
+        }
+        body.innerHTML = html + `</div>`;
+        return;
+      }
+
+      if (VIEW === "week") {
+        let html = `<div class="week-grid">`;
+        for (let i = 0; i < 7; i++) {
+          const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+          const iso = isoDate(dt);
+          const dayEvs = eventsForDay(iso);
+          html += `
+            <div class="week-col ${iso === todayIso ? "today" : ""}">
+              <div class="week-head" onclick="openEventModal('${iso}')">
+                <span>${dt.toLocaleDateString("en-US", { weekday: "short" })}</span>
+                <b>${dt.getDate()}</b>
+              </div>
+              ${dayEvs.length ? dayEvs.map(e => `
+                <div class="ev-card" style="background:${e.color}" onclick="openEditEvent('${String(e.id).replace(/'/g,"\\'")}')">
+                  <div class="t">${e.title}</div>
+                  <div class="m">${e.all_day ? "All day" : fmtTime(e.start_time) + (e.end_time ? " – " + fmtTime(e.end_time) : "")}</div>
+                </div>
+              `).join("") : `<div style="font-size:12px;color:var(--muted);padding:6px 2px">No events</div>`}
+            </div>`;
+        }
+        body.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // Day or Agenda view
+      const days = [];
+      let cur = new Date(start);
+      while (cur <= end) {
+        const iso = isoDate(cur);
+        const dayEvs = eventsForDay(iso);
+        if (VIEW === "day" || dayEvs.length > 0) days.push({ dt: new Date(cur), iso, dayEvs });
+        cur.setDate(cur.getDate() + 1);
+      }
+      if (!days.length) {
+        body.innerHTML = `<div class="list-wrap"><div class="agenda-day" style="text-align:center;color:var(--muted)">No upcoming events in this range. Tap <b>＋ Event</b> or <b>📷 Scan Schedule</b> to add some!</div></div>`;
+        return;
+      }
+      body.innerHTML = `<div class="list-wrap">${days.map(g => `
+        <div class="agenda-day">
+          <div class="agenda-head">
+            <span>${g.dt.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${g.iso === todayIso ? " · Today" : ""}</span>
+            <button class="btn sm" onclick="openEventModal('${g.iso}')">＋</button>
+          </div>
+          ${g.dayEvs.length ? g.dayEvs.map(e => `
+            <div class="agenda-row" style="border-left-color:${e.color}" onclick="openEditEvent('${String(e.id).replace(/'/g,"\\'")}')">
+              <div class="agenda-time">${e.all_day ? "All day" : fmtTime(e.start_time) + (e.end_time ? "<br>" + fmtTime(e.end_time) : "")}</div>
+              <div class="agenda-info">
+                <div class="agenda-title">${e.title}</div>
+                <div class="agenda-sub">${e.calendar_name}${e.location ? " · " + e.location : ""}</div>
+              </div>
+            </div>
+          `).join("") : `<div style="font-size:13px;color:var(--muted)">Nothing scheduled</div>`}
+        </div>
+      `).join("")}</div>`;
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("show"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+
+    function populateLocalCalSelect(elId, preferred = "") {
+      const locals = CALENDARS.filter(c => c.source === "local");
+      const sel = document.getElementById(elId);
+      sel.innerHTML = locals.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+      if (preferred && locals.some(c => c.id === preferred)) sel.value = preferred;
+    }
+
+    function toggleTimeInputs() {
+      document.getElementById("timeRow").style.display = document.getElementById("evAllDay").checked ? "none" : "grid";
+    }
+
+    function openEventModal(dayIso) {
+      populateLocalCalSelect("evCal", "shared");
+      document.getElementById("evModalTitle").textContent = "New Event";
+      document.getElementById("evId").value = "";
+      document.getElementById("evTitle").value = "";
+      const d = dayIso || isoDate(CURSOR);
+      document.getElementById("evStart").value = d;
+      document.getElementById("evEnd").value = d;
+      document.getElementById("evAllDay").checked = false;
+      document.getElementById("evStartTime").value = "09:00";
+      document.getElementById("evEndTime").value = "10:00";
+      document.getElementById("evRec").value = "none";
+      document.getElementById("evLoc").value = "";
+      document.getElementById("evNotes").value = "";
+      document.getElementById("evDelBtn").style.display = "none";
+      document.getElementById("evSaveBtn").style.display = "inline-flex";
+      document.getElementById("evReadonlyNote").style.display = "none";
+      toggleTimeInputs();
+      openModal("evModal");
+    }
+
+    function openEditEvent(evId) {
+      const ev = EVENTS.find(e => String(e.id) === String(evId));
+      if (!ev) return;
+      populateLocalCalSelect("evCal", ev.calendar_id);
+      document.getElementById("evModalTitle").textContent = ev.readonly ? ev.title : "Edit Event";
+      document.getElementById("evId").value = ev.readonly ? "" : ev.id;
+      document.getElementById("evTitle").value = ev.title;
+      document.getElementById("evStart").value = ev.start_date;
+      document.getElementById("evEnd").value = ev.end_date || ev.start_date;
+      document.getElementById("evAllDay").checked = !!ev.all_day;
+      document.getElementById("evStartTime").value = ev.start_time || "09:00";
+      document.getElementById("evEndTime").value = ev.end_time || "10:00";
+      document.getElementById("evRec").value = ev.recurrence || "none";
+      document.getElementById("evLoc").value = ev.location || "";
+      document.getElementById("evNotes").value = ev.notes || "";
+      document.getElementById("evDelBtn").style.display = ev.readonly ? "none" : "inline-flex";
+      document.getElementById("evSaveBtn").style.display = ev.readonly ? "none" : "inline-flex";
+      document.getElementById("evReadonlyNote").style.display = ev.readonly ? "block" : "none";
+      toggleTimeInputs();
+      openModal("evModal");
+    }
+
+    async function saveEvent(e) {
+      e.preventDefault();
+      const id = document.getElementById("evId").value;
+      const body = {
+        calendar_id: document.getElementById("evCal").value,
+        title: document.getElementById("evTitle").value,
+        start_date: document.getElementById("evStart").value,
+        end_date: document.getElementById("evEnd").value || document.getElementById("evStart").value,
+        all_day: document.getElementById("evAllDay").checked,
+        start_time: document.getElementById("evStartTime").value,
+        end_time: document.getElementById("evEndTime").value,
+        recurrence: document.getElementById("evRec").value,
+        location: document.getElementById("evLoc").value,
+        notes: document.getElementById("evNotes").value,
+      };
+      const url = id ? `./api/events/${id}` : "./api/events";
+      const method = id ? "PUT" : "POST";
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) {
+        closeModal("evModal");
+        toast(id ? "Event updated" : "Event added");
+        loadEvents();
+      }
+    }
+
+    async function deleteCurrentEvent() {
+      const id = document.getElementById("evId").value;
+      if (!id || !confirm("Delete this event?")) return;
+      await fetch(`./api/events/${id}`, { method: "DELETE" });
+      closeModal("evModal");
+      toast("Event deleted");
+      loadEvents();
+    }
+
+    /* Photo-to-Calendar Scanner */
+    function openScanModal() {
+      populateLocalCalSelect("scanTargetCal", "work");
+      document.getElementById("scanRefMonth").value = isoDate(CURSOR).slice(0, 7);
+      document.getElementById("scanModeLbl").textContent = GEMINI_ON
+        ? "Using Gemini Vision AI (handles 2D calendar grids!)."
+        : "Using Offline Tesseract OCR (add a free Gemini key in ⚙️ Sync for full 2D grid scanning).";
+      document.getElementById("scanResultsWrap").style.display = "none";
+      document.getElementById("scanStatus").style.display = "none";
+      SCANNED = [];
+      openModal("scanModal");
+    }
+
+    async function handleScanFile(file) {
+      if (!file) return;
+      const st = document.getElementById("scanStatus");
+      st.style.display = "block";
+      st.textContent = GEMINI_ON ? "Scanning calendar photo with Gemini AI…" : "Scanning photo locally…";
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("ref_month", document.getElementById("scanRefMonth").value);
+      try {
+        const r = await fetch("./api/scan-photo", { method: "POST", body: fd });
+        const d = await r.json();
+        SCANNED = (d.events || []).map(ev => ({ ...ev, checked: true }));
+        st.textContent = d.warning
+          ? d.warning
+          : `Found ${SCANNED.length} event(s) via ${d.method}. Review & import below:`;
+        if (!SCANNED.length) addBlankScanRow();
+        else renderScanRows();
+        document.getElementById("scanResultsWrap").style.display = "block";
+      } catch (err) {
+        st.textContent = "Scan failed — you can still add rows manually below.";
+        addBlankScanRow();
+        document.getElementById("scanResultsWrap").style.display = "block";
+      }
+    }
+
+    document.getElementById("scanCam").addEventListener("change", e => handleScanFile(e.target.files[0]));
+    document.getElementById("scanFile").addEventListener("change", e => handleScanFile(e.target.files[0]));
+
+    function addBlankScanRow() {
+      SCANNED.push({ checked: true, title: "", start_date: isoDate(CURSOR), end_date: isoDate(CURSOR), start_time: "09:00", end_time: "17:00" });
+      renderScanRows();
+    }
+
+    function renderScanRows() {
+      document.getElementById("scanRows").innerHTML = SCANNED.map((ev, i) => `
+        <div class="scan-row">
+          <input type="checkbox" ${ev.checked ? "checked" : ""} onchange="SCANNED[${i}].checked=this.checked" />
+          <input type="text" value="${(ev.title || "").replace(/"/g,"&quot;")}" placeholder="Event title" oninput="SCANNED[${i}].title=this.value" />
+          <input type="date" value="${ev.start_date || ""}" onchange="SCANNED[${i}].start_date=this.value; SCANNED[${i}].end_date=this.value" />
+          <input type="time" value="${ev.start_time || ""}" onchange="SCANNED[${i}].start_time=this.value" />
+          <input type="time" value="${ev.end_time || ""}" onchange="SCANNED[${i}].end_time=this.value" />
+        </div>
+      `).join("");
+    }
+
+    async function importScannedEvents() {
+      const selected = SCANNED.filter(e => e.checked && e.title && e.start_date);
+      if (!selected.length) { toast("Select at least one valid event"); return; }
+      const calId = document.getElementById("scanTargetCal").value;
+      const r = await fetch("./api/events/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ calendar_id: calId, events: selected }),
+      });
+      const d = await r.json();
+      closeModal("scanModal");
+      toast(`Imported ${d.imported} event(s)!`);
+      loadEvents();
+    }
+
+    /* Settings & Calendar Management */
+    async function openSettingsModal() {
+      renderCalMgmt();
+      const r = await fetch("./api/settings");
+      const d = await r.json();
+      document.getElementById("gemStatus").textContent = d.gemini_configured ? `Active (${d.gemini_key_masked})` : "Not set (Offline OCR)";
+      openModal("settingsModal");
+    }
+
+    function renderCalMgmt() {
+      document.getElementById("calMgmtList").innerHTML = CALENDARS.map(c => `
+        <div class="cal-mgmt-row">
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="color" value="${c.color}" style="width:30px;height:28px;padding:2px" onchange="recolorCal('${c.id.replace(/'/g,"\\'")}', this.value)" />
+            <div>
+              <b style="font-size:13px">${c.name}</b>
+              <div style="font-size:11px;color:var(--muted)">${c.source === "ha" ? "Home Assistant Sync" : c.source === "ics" ? "ICS Feed" : "Local Calendar"}</div>
+            </div>
+          </div>
+          ${c.source !== "ha" ? `<button class="btn danger sm" onclick="removeCal('${c.id.replace(/'/g,"\\'")}')">Remove</button>` : ""}
+        </div>
+      `).join("");
+    }
+
+    async function recolorCal(id, color) {
+      await fetch(`./api/calendars/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ color }),
+      });
+      const c = CALENDARS.find(x => x.id === id);
+      if (c) c.color = color;
+      renderCalPills();
+      loadEvents();
+    }
+
+    async function createNewCalendar() {
+      const name = document.getElementById("newCalName").value.trim();
+      const color = document.getElementById("newCalColor").value;
+      const ics = document.getElementById("newCalIcs").value.trim();
+      if (!name) { toast("Enter a calendar name"); return; }
+      const r = await fetch("./api/calendars", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, color, source: ics ? "ics" : "local", source_ref: ics }),
+      });
+      if (r.ok) {
+        document.getElementById("newCalName").value = "";
+        document.getElementById("newCalIcs").value = "";
+        await bootstrap();
+        renderCalMgmt();
+        toast(`Added "${name}"`);
+      } else {
+        toast("Check the ICS URL and try again");
+      }
+    }
+
+    async function removeCal(id) {
+      if (!confirm("Remove this calendar and its local events?")) return;
+      await fetch(`./api/calendars/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await bootstrap();
+      renderCalMgmt();
+    }
+
+    async function saveGeminiKey(clearKey) {
+      const key = clearKey ? "" : document.getElementById("gemKeyInput").value.trim();
+      if (!clearKey && !key) { toast("Paste a Gemini API key first"); return; }
+      await fetch("./api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gemini_api_key: key }),
+      });
+      document.getElementById("gemKeyInput").value = "";
+      await bootstrap();
+      await openSettingsModal();
+      toast(clearKey ? "Gemini key removed" : "Gemini API key saved!");
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
