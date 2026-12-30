@@ -1,0 +1,26 @@
+name: "Smart Calendar"
+version: "1.0.0"
+slug: "smart_calendar"
+description: "Skylight-style color-coded family calendar with HA/Google/iCloud sync and Photo-to-Calendar work schedule scanning."
+url: "https://github.com/sahlanim1-afk/ha-smart-calendar"
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8130
+panel_icon: "mdi:calendar-multiselect"
+panel_title: "Smart Calendar"
+homeassistant_api: true
+ports:
+  8130/tcp: 8130
+ports_description:
+  8130/tcp: "Standalone PWA / Wall Tablet Web UI"
+options:
+  gemini_api_key: ""
+  gemini_model: "gemini-2.5-flash"
+schema:
+  gemini_api_key: password?
+  gemini_model: str?
